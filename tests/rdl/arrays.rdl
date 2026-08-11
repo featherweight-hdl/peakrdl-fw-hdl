@@ -1,0 +1,35 @@
+// Arrays: register arrays, block arrays, a 2-D array, and both sides of the
+// --unroll-below threshold (default 4).
+
+regfile chan_rf {
+    reg {
+        field { sw = rw; hw = r; } en[0:0];
+        field { sw = r;  hw = w; } busy[8:8];
+    } csr @ 0x0;
+    reg {
+        field { sw = rw; hw = r; } addr[31:0];
+    } addr @ 0x4;
+};
+
+addrmap arrays {
+    // register array, looped (8 >= 4)
+    reg {
+        field { sw = rw; hw = r; } data[31:0];
+    } buf[8] @ 0x000 += 0x4;
+
+    // register array, unrolled (2 < 4)
+    reg {
+        field { sw = rw; hw = r; } v[15:0];
+    } pair[2] @ 0x040 += 0x4;
+
+    // 2-D register array -> one flat loop
+    reg {
+        field { sw = rw; hw = r; } cell[31:0];
+    } grid[3][4] @ 0x080 += 0x4;
+
+    // block array
+    chan_rf ch[4] @ 0x100 += 0x10;
+
+    // block array, unrolled
+    chan_rf pairblk[2] @ 0x200 += 0x10;
+};

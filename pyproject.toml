@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools", "setuptools-scm"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "peakrdl-fw-hdl"
+dynamic = ["version"]
+requires-python = ">=3.8"
+dependencies = [
+    "systemrdl-compiler ~= 1.31",
+    "jinja2 >= 2.9",
+]
+
+authors = [
+    {name="Matthew Ballance"},
+]
+description = "Generate Featherweight-HDL register descriptions from compiled SystemRDL input"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+keywords = [
+    "SystemRDL", "PeakRDL", "CSR", "compiler", "tool", "registers", "generator",
+    "SystemVerilog", "featherweight-hdl", "fw-hdl",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Topic :: Software Development :: Documentation",
+]
+
+[project.optional-dependencies]
+cli = [
+    "peakrdl-cli >= 1.2.3",
+]
+
+[project.urls]
+Source = "https://git.dvkit.org/featherweight-hdl/peakrdl-fw-hdl"
+
+[tool.setuptools.package-data]
+peakrdl_fw_hdl = ["templates/*.sv", "templates/*.svh", "fe_root_stub.sv"]
+
+[tool.setuptools.dynamic]
+version = {attr = "peakrdl_fw_hdl.__about__.__version__"}
+
+[project.entry-points."peakrdl.exporters"]
+fw-hdl = "peakrdl_fw_hdl.__peakrdl__:Exporter"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "sv: requires a SystemVerilog simulator (Verilator) and the fw-hdl sources",
+    "fe: requires fw-hdl's Python front end (pyslang)",
+]

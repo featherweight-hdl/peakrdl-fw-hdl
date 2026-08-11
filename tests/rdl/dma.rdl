@@ -1,0 +1,74 @@
+// A SystemRDL port of fw-hdl's own worked example,
+// `packages/fw-hdl/tests/reg_dma/dma_regmap.svh` + `reg_dma_pkg.sv`.
+//
+// T-12 exports this and compares the result against the hand-written map field
+// for field: the best available check that the exporter emits what a person
+// would have written.
+
+reg dma_ch_csr {
+    field { sw = rw; hw = r; }               ch_en[0:0];
+    field { sw = rw; hw = r; }               dst_sel[1:1];
+    field { sw = rw; hw = r; }               src_sel[2:2];
+    field { sw = rw; hw = r; }               inc_dst[3:3];
+    field { sw = rw; hw = r; }               inc_src[4:4];
+    field { sw = rw; hw = r; }               mode[5:5];
+    field { sw = rw; hw = r; }               ars[6:6];
+    field { sw = rw; hw = r; }               use_ed[7:7];
+    field { sw = rw; hw = r; }               sz_wb[8:8];
+    field { sw = w;  hw = r; }               stop[9:9];          // WO pulse
+    field { sw = r;  hw = w; }               busy[10:10];
+    field { sw = r;  hw = w; }               done[11:11];
+    field { sw = r;  hw = w; onread = rclr; } err[12:12];
+    field { sw = rw; hw = r; }               prio[15:13];
+    field { sw = rw; hw = r; }               rest_en[16:16];
+    field { sw = rw; hw = r; }               ine_err[17:17];
+    field { sw = rw; hw = r; }               ine_done[18:18];
+    field { sw = rw; hw = r; }               ine_chk_done[19:19];
+    field { sw = r;  hw = w; onread = rclr; } int_err[20:20];
+    field { sw = r;  hw = w; onread = rclr; } int_done[21:21];
+    field { sw = r;  hw = w; onread = rclr; } int_chk_done[22:22];
+};
+
+reg dma_ch_sz {
+    field { sw = rw; hw = r; } tot_sz[11:0];
+    field { sw = rw; hw = r; } chk_sz[24:16];
+};
+
+reg dma_addr {
+    field { sw = rw; hw = r; } addr[31:2];
+};
+
+// am0/am1 are address masks: all-ones except the two reserved low bits.
+reg dma_addr_mask {
+    field { sw = rw; hw = r; } addr[31:2] = 30'h3FFF_FFFF;
+};
+
+reg dma_word {
+    field { sw = rw; hw = r; } value[31:0];
+};
+
+// hardware-set, read-to-clear interrupt source word
+reg dma_int_src {
+    field { sw = rw; hw = w; onread = rclr; } value[31:0];
+};
+
+regfile dma_channel_regs {
+    dma_ch_csr    csr   @ 0x00;
+    dma_ch_sz     sz    @ 0x04;
+    dma_addr      a0    @ 0x08;
+    dma_addr_mask am0   @ 0x0C;
+    dma_addr      a1    @ 0x10;
+    dma_addr_mask am1   @ 0x14;
+    dma_word      desc  @ 0x18;
+    dma_word      swptr @ 0x1C;
+};
+
+addrmap dma_regs {
+    dma_word    csr       @ 0x00;
+    dma_word    int_msk_a @ 0x04;
+    dma_word    int_msk_b @ 0x08;
+    dma_int_src int_src_a @ 0x0C;
+    dma_int_src int_src_b @ 0x10;
+
+    dma_channel_regs ch[31] @ 0x20 += 0x20;
+};

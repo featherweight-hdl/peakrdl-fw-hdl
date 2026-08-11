@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+#
+# The SystemVerilog test tiers (plan T-13/T-14): compile each exported corpus map
+# against the fw-hdl class library with Verilator, and run its generated
+# self-checking testbench. The sources under tests/sv/gen are produced by
+# `pytest tests/sv`; this file only describes how to build them.
+package:
+  name: peakrdl-fw-hdl
+
+  package-map: packages/dv-flow-package-map.yaml
+
+  imports:
+  - fw-hdl
+
+  fragments:
+  - tests/sv/flow.yaml
+
+  tasks:
+  - name: tests
+    needs:
+    - sv.sv-tests

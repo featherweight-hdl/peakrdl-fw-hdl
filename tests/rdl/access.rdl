@@ -1,0 +1,39 @@
+// The access -> mask table (design §4.4), one field per row. T-7 is
+// parametrized over this file: it is the executable form of the mapping spec.
+
+addrmap access {
+    // --- the representable rows ------------------------------------------
+    reg {
+        field { sw = rw; hw = r;  } sw_rw[0:0];          // sw_wmask
+        field { sw = r;  hw = w;  } hw_wo[1:1];          // hw_wmask
+        field { sw = rw; hw = rw; } sw_hw[2:2];          // both
+        // neither actor writes -> no mask bits at all, classified RESERVED.
+        // (`sw = na` is rejected by the compiler, so a constant field is the
+        //  only way to reach this row from RDL.)
+        field { sw = r;  hw = r;  } ro_const[3:3];
+        field { sw = r;  hw = w; onread = rclr; } roc[5:5];   // rclr + hw
+        field { sw = rw; hw = r; } reset_val[11:8] = 4'hA;    // reset slice
+    } basic @ 0x00;
+
+    // hardware-driver properties imply hw_wmask even when hw alone does not
+    reg {
+        field { sw = rw; hw = rw; we;    } with_we[0:0];
+        field { sw = rw; hw = rw; wel;   } with_wel[1:1];
+        field { sw = rw; hw = r;  hwset; } with_hwset[2:2];
+        field { sw = rw; hw = r;  hwclr; } with_hwclr[3:3];
+    } drivers @ 0x04;
+
+    // --- the lossy rows: each warns and is annotated ----------------------
+    reg {
+        field { sw = w;  hw = r; } write_only[0:0];      // FWH-WRITEONLY
+        field { sw = rw1; hw = r; } once[1:1];           // FWH-WRITEONCE
+        field { sw = w1; hw = r; } wo_once[2:2];         // both codes
+    } lossy @ 0x08;
+
+    reg {
+        field { sw = rw; hw = r; onwrite = woclr; } w1c[0:0];     // FWH-ONWRITE
+        field { sw = rw; hw = r; onwrite = woset; } w1s[1:1];     // FWH-ONWRITE
+        field { sw = rw; hw = r; onread  = rset;  } rs[2:2];      // FWH-RSET
+        field { sw = r;  hw = r; counter; } cnt[15:8];            // FWH-COUNTER
+    } transforms @ 0x0C;
+};

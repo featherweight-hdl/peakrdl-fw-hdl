@@ -1,0 +1,19 @@
+
+package:
+  name: peakrdl-fw-hdl
+
+  dep-sets:
+  - name: default-dev
+    deps: 
+    - name: peakrdl
+      url: https://github.com/systemrdl/peakrdl.git
+    - name: peakrdl-uvm
+      url: https://github.com/systemrdl/peakrdl-uvm.git
+    - name: fw-hdl
+      url: https://git.dvkit.org/featherweight-hdl/fw-hdl.git
+    - name: dv-flow-librdl
+      url: https://git.dvkit.org/dv-flow/dv-flow-librdl.git
+    - name: pytest
+      src: pypi
+    - name: sphinx
+      src: pypi

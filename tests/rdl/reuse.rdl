@@ -1,0 +1,25 @@
+// Type reuse: one component type instanced twice shares a class (lexical) or
+// gets one class per instance (hier). A parameterized type instanced two ways
+// must NOT share -- the compiler gives it distinct type names, and the layout
+// signature guard is the backstop if it ever does not.
+
+regfile bank_rf {
+    reg {
+        field { sw = rw; hw = r; } en[0:0];
+    } cfg @ 0x0;
+    reg {
+        field { sw = r; hw = w; } cnt[31:0];
+    } stat @ 0x4;
+};
+
+reg sized_reg #(longint unsigned FW = 8) {
+    field { sw = rw; hw = r; } f[FW - 1 : 0];
+};
+
+addrmap reuse {
+    bank_rf a @ 0x00;
+    bank_rf b @ 0x10;
+
+    sized_reg #(.FW(8))  narrow @ 0x20;
+    sized_reg #(.FW(16)) wide   @ 0x24;
+};

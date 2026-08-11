@@ -1,0 +1,26 @@
+// One addrmap of scalar registers: the M1 shape.
+// Covers RW / RO(hw-owned) / RW-with-hw / read-to-clear, and resets.
+
+addrmap flat {
+    name = "Flat register map";
+
+    reg {
+        field { sw = rw; hw = r; } ch_en[0:0] = 1'b0;
+        field { sw = rw; hw = r; } mode[2:1] = 2'h1;
+        field { sw = r;  hw = w; } busy[8:8];
+        field { sw = r;  hw = w; onread = rclr; } done[9:9];
+    } ctrl @ 0x0;
+
+    reg {
+        field { sw = r; hw = w; } value[31:0];
+    } status @ 0x4;
+
+    reg {
+        field { sw = rw; hw = r; } data[31:0] = 32'hDEAD_BEEF;
+    } scratch @ 0x8;
+
+    reg {
+        field { sw = rw; hw = rw; we; } acc[15:0];
+        field { sw = rw; hw = r; }      lim[31:16] = 16'hFFFF;
+    } accum @ 0x10;
+};

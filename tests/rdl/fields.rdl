@@ -1,0 +1,39 @@
+// Field layout: every shape the struct packer has to handle (design §4.3).
+
+addrmap fields {
+    // full coverage, no reserved slots at all
+    reg {
+        field { sw = rw; hw = r; } lo[15:0];
+        field { sw = rw; hw = r; } hi[31:16];
+    } full @ 0x00;
+
+    // gap at the bottom
+    reg {
+        field { sw = rw; hw = r; } f[31:4];
+    } gap_low @ 0x04;
+
+    // gap at the top
+    reg {
+        field { sw = rw; hw = r; } f[7:0];
+    } gap_high @ 0x08;
+
+    // gap in the middle, and a single-bit gap
+    reg {
+        field { sw = rw; hw = r; } a[3:0];
+        field { sw = rw; hw = r; } b[15:8];
+        field { sw = rw; hw = r; } c[17:17];
+        field { sw = rw; hw = r; } d[31:19];
+    } gap_mid @ 0x0C;
+
+    // one field spanning the whole word -> primitive type, no typedef
+    reg {
+        field { sw = rw; hw = r; } data[31:0];
+    } whole @ 0x10;
+
+    // identifier hygiene: a field named after a SystemVerilog keyword
+    reg {
+        field { sw = rw; hw = r; } bit_f[0:0];
+        field { sw = rw; hw = r; } logic[8:1];
+        field { sw = rw; hw = r; } module[16:9];
+    } keywords @ 0x14;
+};

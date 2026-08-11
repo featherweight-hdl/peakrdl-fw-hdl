@@ -1,0 +1,33 @@
+// Mixed register widths in one map. fw_reg_block carries a single W, so the
+// whole map is emitted at the widest regwidth and the narrow registers are
+// padded (design §4.2).
+
+addrmap widths {
+    reg {
+        regwidth = 8;
+        field { sw = rw; hw = r; } b[7:0];
+    } byte_reg @ 0x00;
+
+    reg {
+        regwidth = 16;
+        field { sw = rw; hw = r; } h[15:0];
+    } half_reg @ 0x08;
+
+    reg {
+        regwidth = 32;
+        field { sw = rw; hw = r; } wd[31:0];
+    } word_reg @ 0x10;
+
+    reg {
+        regwidth = 64;
+        field { sw = rw; hw = r; } lo[31:0];
+        field { sw = r;  hw = w; } hi[63:32];
+    } dword_reg @ 0x18;
+
+    // accessed in two bus words: not representable, warns FWH-MULTIWORD
+    reg {
+        regwidth = 64;
+        accesswidth = 32;
+        field { sw = rw; hw = r; } v[63:0];
+    } split_reg @ 0x20;
+};

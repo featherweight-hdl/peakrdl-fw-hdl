@@ -150,7 +150,6 @@ activemq-data/
 
 # Environments
 .env
-.envrc
 .venv
 env/
 venv/
@@ -215,4 +214,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+# ---> peakrdl-fw-hdl
+# ivpm-managed dependency checkouts
+/packages/
+# dv-flow build/run outputs
+/rundir/
+# generated SystemVerilog for the compile/simulate test tiers (T-13/T-14)
+/tests/sv/gen/
+.claude/
+.cursor/
+.agents/
+.codex/
+
 

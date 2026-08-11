@@ -1,0 +1,164 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+#
+# One compile + simulate pair per corpus map. The sources are generated into
+# gen/ by `pytest tests/sv`; run that first (or `pytest tests/sv -k <map>`).
+fragment:
+  name: sv
+
+  tasks:
+  - name: flat-src
+    uses: std.FileSet
+    with:
+      type: systemVerilogSource
+      base: gen
+      include:
+      - flat_reg_pkg.sv
+      - flat_tb.sv
+      incdirs:
+      - .
+
+  - name: flat-img
+    uses: hdlsim.vlt.SimImage
+    needs: [fw-hdl.hdl.sv-src, flat-src]
+    with:
+      top: [flat_tb]
+
+  - name: flat
+    uses: hdlsim.vlt.SimRun
+    needs: [flat-img]
+
+  - name: fields-src
+    uses: std.FileSet
+    with:
+      type: systemVerilogSource
+      base: gen
+      include:
+      - fields_reg_pkg.sv
+      - fields_tb.sv
+      incdirs:
+      - .
+
+  - name: fields-img
+    uses: hdlsim.vlt.SimImage
+    needs: [fw-hdl.hdl.sv-src, fields-src]
+    with:
+      top: [fields_tb]
+
+  - name: fields
+    uses: hdlsim.vlt.SimRun
+    needs: [fields-img]
+
+  - name: access-src
+    uses: std.FileSet
+    with:
+      type: systemVerilogSource
+      base: gen
+      include:
+      - access_reg_pkg.sv
+      - access_tb.sv
+      incdirs:
+      - .
+
+  - name: access-img
+    uses: hdlsim.vlt.SimImage
+    needs: [fw-hdl.hdl.sv-src, access-src]
+    with:
+      top: [access_tb]
+
+  - name: access
+    uses: hdlsim.vlt.SimRun
+    needs: [access-img]
+
+  - name: widths-src
+    uses: std.FileSet
+    with:
+      type: systemVerilogSource
+      base: gen
+      include:
+      - widths_reg_pkg.sv
+      - widths_tb.sv
+      incdirs:
+      - .
+
+  - name: widths-img
+    uses: hdlsim.vlt.SimImage
+    needs: [fw-hdl.hdl.sv-src, widths-src]
+    with:
+      top: [widths_tb]
+
+  - name: widths
+    uses: hdlsim.vlt.SimRun
+    needs: [widths-img]
+
+  - name: hier-src
+    uses: std.FileSet
+    with:
+      type: systemVerilogSource
+      base: gen
+      include:
+      - hier_reg_pkg.sv
+      - hier_tb.sv
+      incdirs:
+      - .
+
+  - name: hier-img
+    uses: hdlsim.vlt.SimImage
+    needs: [fw-hdl.hdl.sv-src, hier-src]
+    with:
+      top: [hier_tb]
+
+  - name: hier
+    uses: hdlsim.vlt.SimRun
+    needs: [hier-img]
+
+  - name: arrays-src
+    uses: std.FileSet
+    with:
+      type: systemVerilogSource
+      base: gen
+      include:
+      - arrays_reg_pkg.sv
+      - arrays_tb.sv
+      incdirs:
+      - .
+
+  - name: arrays-img
+    uses: hdlsim.vlt.SimImage
+    needs: [fw-hdl.hdl.sv-src, arrays-src]
+    with:
+      top: [arrays_tb]
+
+  - name: arrays
+    uses: hdlsim.vlt.SimRun
+    needs: [arrays-img]
+
+  - name: dma-src
+    uses: std.FileSet
+    with:
+      type: systemVerilogSource
+      base: gen
+      include:
+      - dma_reg_pkg.sv
+      - dma_tb.sv
+      incdirs:
+      - .
+
+  - name: dma-img
+    uses: hdlsim.vlt.SimImage
+    needs: [fw-hdl.hdl.sv-src, dma-src]
+    with:
+      top: [dma_tb]
+
+  - name: dma
+    uses: hdlsim.vlt.SimRun
+    needs: [dma-img]
+
+  - name: sv-tests
+    needs:
+    - flat
+    - fields
+    - access
+    - widths
+    - hier
+    - arrays
+    - dma

@@ -1,0 +1,21 @@
+// A bridge addrmap. SystemRDL allows `bridge` only on the root addrmap, and
+// only over two or more sub-addrmaps -- so this needs its own top-level file
+// rather than a corner of unsupported.rdl.
+
+addrmap leg_a {
+    reg {
+        field { sw = rw; hw = r; } f[0:0];
+    } r0 @ 0x0;
+};
+
+addrmap leg_b {
+    reg {
+        field { sw = rw; hw = r; } f[0:0];
+    } r0 @ 0x0;
+};
+
+addrmap bridge_top {
+    bridge;
+    leg_a a @ 0x0000;
+    leg_b b @ 0x1000;
+};

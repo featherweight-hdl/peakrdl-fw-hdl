@@ -1,0 +1,40 @@
+// One instance of every construct fw-hdl cannot represent. T-16 asserts the
+// exact set of message codes this file produces; D-6 documents them.
+
+addrmap unsupported {
+    bigendian;
+
+    // no address, no place in a value-level register map    FWH-IGNORED
+    signal { signalwidth = 1; } soft_reset;
+
+    // interrupt aggregation                             FWH-INTR
+    reg {
+        field { sw = rw; hw = w; intr; } evt[0:0];
+        field { sw = rw; hw = r; }       en[1:1];
+    } irq @ 0x00;
+
+    // software side effects                             FWH-SIDEEFFECT
+    reg {
+        field { sw = rw; hw = r; swacc; }       acc[0:0];
+        field { sw = rw; hw = r; swmod; }       mod[1:1];
+        field { sw = rw; hw = r; singlepulse; } pulse[2:2] = 1'b0;
+    } side @ 0x04;
+
+    // an aliased register                               FWH-ALIAS
+    reg some_reg {
+        field { sw = rw; hw = r; } f[7:0];
+    };
+    some_reg primary @ 0x08;
+    alias primary some_reg shadow @ 0x0C;
+
+    // an explicitly external register                   FWH-EXTERNAL
+    external reg {
+        field { sw = rw; hw = r; } f[0:0];
+    } ext @ 0x10;
+
+    // a memory                                          FWH-MEM
+    external mem {
+        mementries = 64;
+        memwidth = 32;
+    } buffer @ 0x1000;
+};

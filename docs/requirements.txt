@@ -1,0 +1,4 @@
+sphinx
+sphinx-book-theme
+systemrdl-compiler ~= 1.31
+jinja2 >= 2.9
