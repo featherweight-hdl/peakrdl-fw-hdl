@@ -139,11 +139,59 @@ jobs:
         path: build/html/**
         if-no-files-found: error
 
+  gate:
+    # Release master switch (plan §0.5.4, design §9.7).
+    #
+    # ONE file, above both platforms, decides who releases:
+    #   https://dvkit.org/.well-known/release-authority.json
+    # Generated from sync-policy.toml by `git-sync emit-release-authority` and
+    # published through the ordinary docs deploy, so GitHub and Forgejo cannot
+    # drift -- there is only one copy for them to disagree about.
+    #
+    # The runner only READS it, over plain HTTPS with no credential. That is the
+    # same boundary docs-sync draws for the Cloudflare token: a workflow file is
+    # public and editable by anyone who can push, so nothing secret goes in one.
+    #
+    # `if:` on a job cannot reference a step in its own job, so the switch is
+    # resolved here and consumed via needs.gate.outputs.authority.
+    runs-on: ubuntu-latest
+    outputs:
+      authority: ${{ steps.resolve.outputs.authority }}
+    steps:
+      - id: resolve
+        # The resolver is one line on purpose. A multi-line `python3 -c` script
+        # has to start at column 0, which terminates the YAML block scalar and
+        # silently corrupts the workflow.
+        run: |
+          url=https://dvkit.org/.well-known/release-authority.json
+          if ! body=$(curl -fsS --max-time 10 "$url"); then
+            # Fail CLOSED, but only make noise when a release was actually due:
+            # a missed release is recoverable, a wrong one is not.
+            case "$GITHUB_REF" in
+              refs/tags/v*)
+                echo "::error::release-authority switch unreachable; refusing to publish"
+                exit 1 ;;
+              *)
+                echo "authority=none" >> "$GITHUB_OUTPUT"
+                echo "switch unreachable on a non-tag ref; nothing to release"
+                exit 0 ;;
+            esac
+          fi
+          auth=$(printf '%s' "$body" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); r=os.environ["GITHUB_REPOSITORY"]; print(d["repos"].get(r) or d["orgs"].get(r.split("/")[0]) or d["default"])')
+          echo "release authority for $GITHUB_REPOSITORY: $auth"
+          echo "authority=$auth" >> "$GITHUB_OUTPUT"
+
   publish-pypi:
-    # Releases only. Pushes to main produce dev-suffixed artifacts that must
-    # never reach PyPI: a version number there can be yanked but never reused.
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-linux, docs]
+    # Releases only, and only when the master switch names Forgejo as the
+    # release authority for this repo. Pushes to main produce dev-suffixed
+    # artifacts that must never reach PyPI: a version number there can be
+    # yanked but never reused.
+    #
+    # When the switch says "github" this job SKIPS -- it does not fail. A red
+    # build on the dormant side every time anyone tags would train people to
+    # ignore the signal, which is worse than no signal.
+    if: startsWith(github.ref, 'refs/tags/v') && needs.gate.outputs.authority == 'forgejo'
+    needs: [gate, build-linux, docs]
     runs-on: ubuntu-latest
 
     steps:
