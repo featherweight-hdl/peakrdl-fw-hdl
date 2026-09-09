@@ -1,0 +1,261 @@
+# CI for featherweight-hdl/peakrdl-fw-hdl on GitHub Actions.
+#
+# CREATED 2026-09-09. This repo previously had NO .github/workflows at all,
+# which is why sync-policy.toml pinned it to release_authority = "forgejo":
+# under the estate default of "github" it would have had no release path, and
+# the failure would have been silent -- a tag pushed, nothing published, and
+# nothing red.
+#
+# THE UNIT OF CI IS THE PAIR. If .forgejo/workflows/ is absent the Forgejo
+# runner falls back to running .github/workflows/, so a single unshadowed file
+# is a hazard under a five-minute bidirectional sync. This file is the GitHub
+# half of that pair; .forgejo/workflows/ci.yml is the other, and the two differ
+# in exactly two things:
+#
+#   1. What `publish-pypi` compares the switch against -- 'github' here,
+#      'forgejo' there. That is what makes exactly one of them fire per tag.
+#   2. Artifact plumbing. Forgejo uses forgejo/upload-artifact; here it is
+#      actions/upload-artifact.
+#
+# WHAT IS DELIBERATELY NOT HERE: any docs *deploy*. dvkit.org owns all published
+# documentation, and it is fed by the `docs-featherweight-hdl-peakrdl-fw-hdl`
+# artifact from the .forgejo side. The docs BUILD is kept here as a CI check --
+# a broken autodoc import should fail in CI, not render as an empty page -- but
+# a second publisher of the same content on a different schedule is exactly the
+# arrangement that diverges the first time one fails quietly.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    # Tags are load-bearing: the `v*` tag IS the release trigger. A branch-gated
+    # publisher would be satisfied by an ordinary sync cycle, since git-sync
+    # moves the default branch -- mirroring must never be publishing.
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # The release-authority master switch. Resolved in its OWN job because an
+  # `if:` on a job cannot reference a step in that same job, so the value has
+  # to arrive through `needs.<job>.outputs`.
+  #
+  # A consumer that reads needs.gate.outputs WITHOUT declaring `needs: gate`
+  # gets an EMPTY STRING rather than an error -- the publish condition is then
+  # false forever, nothing publishes, and nothing goes red. That is the
+  # quietest failure available here, so `publish-pypi` below declares it.
+  gate:
+    name: Release authority
+    runs-on: ubuntu-latest
+    outputs:
+      authority: ${{ steps.resolve.outputs.authority }}
+    steps:
+      - id: resolve
+        # One line on purpose: a multi-line `python3 -c` has to start at column
+        # 0, which terminates the YAML block scalar and silently corrupts the
+        # workflow.
+        run: |
+          url=https://dvkit.org/.well-known/release-authority.json
+          if ! body=$(curl -fsS --max-time 10 "$url"); then
+            case "$GITHUB_REF" in
+              refs/tags/v*)
+                echo "::error::release-authority switch unreachable; refusing to publish"
+                exit 1 ;;
+              *)
+                echo "authority=none" >> "$GITHUB_OUTPUT"
+                echo "switch unreachable on a non-tag ref; nothing to release"
+                exit 0 ;;
+            esac
+          fi
+          auth=$(printf '%s' "$body" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); r=os.environ["GITHUB_REPOSITORY"]; print(d["repos"].get(r) or d["orgs"].get(r.split("/")[0]) or d["default"])')
+          echo "release authority for $GITHUB_REPOSITORY: $auth"
+          echo "authority=$auth" >> "$GITHUB_OUTPUT"
+
+  build-linux:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.10"
+
+    - name: Check for internal identifiers in tracked files
+      # This repo is published to git.dvkit.org, so anything committed here is
+      # public. Internal host names, tailnet addresses and CGNAT-range IPs must
+      # not appear in tracked files -- if a build ever needs one, it belongs in
+      # a repository secret, which is masked in logs.
+      run: |
+        pattern='\.ts\.net|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+'
+        if git grep -nIE "$pattern" -- . ':!.forgejo/workflows/ci.yml' ':!.github/workflows/ci.yml' ; then
+          echo "::error::internal identifier found in a tracked file (see matches above)"
+          exit 1
+        fi
+        echo "OK: no internal identifiers in tracked files"
+
+    - name: Stamp build version
+      # Tag builds keep the clean version_info number; everything else gets a
+      # .<run-id> dev suffix. Done before the build so the stamp lands in the
+      # artifacts the later jobs consume. A dev-suffixed version is a PEP 440
+      # local segment, which PyPI rejects outright -- so a CI artifact can never
+      # become a release even if something else goes wrong.
+      run: |
+        case "$GITHUB_REF" in
+          refs/tags/*) echo "tag build -- leaving version clean" ;;
+          *) sed -i 's/^SUFFIX = ""$/SUFFIX = ".'"$GITHUB_RUN_ID"'"/' src/peakrdl_fw_hdl/__about__.py ;;
+        esac
+        grep '^SUFFIX = ' src/peakrdl_fw_hdl/__about__.py
+
+    - name: Build sdist and wheel
+      run: |
+        python3 -m pip install --upgrade pip build twine
+        rm -rf dist/
+        python3 -m build .
+        python3 -m twine check dist/*
+        ls -la dist/
+
+    - name: Run tests
+      # Against the built wheel, not the source tree: the CLI tier drives the
+      # `peakrdl fw-hdl` entry point, so what is tested has to be what would
+      # ship. The sv/fe tiers are deselected explicitly rather than left to
+      # conftest's auto-skip, so a runner that happens to grow a toolchain does
+      # not silently start running a tier this job was never scoped for.
+      run: |
+        python3 -m venv /tmp/testenv
+        /tmp/testenv/bin/pip install -q --upgrade pip
+        /tmp/testenv/bin/pip install -q pytest
+        /tmp/testenv/bin/pip install -q "$(ls dist/*.whl)[cli]"
+        /tmp/testenv/bin/python -m pytest -q -m "not sv and not fe"
+
+    - name: Upload distributions
+      uses: actions/upload-artifact@v4
+      with:
+        name: dist-peakrdl-fw-hdl
+        path: dist/*
+        if-no-files-found: error
+
+  docs:
+    # Runs against the built wheel rather than the source tree: conf.py imports
+    # peakrdl_fw_hdl for its version and the api page autodocs the package, so
+    # it has to be importable. Installing the artifact is what makes this a test
+    # of the documentation we would actually ship.
+    #
+    # BUILD ONLY -- see the header. The deploy lives on the .forgejo side, which
+    # hands the HTML to the dvkit.org staging poller.
+    needs: build-linux
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.10"
+
+    - name: Download distributions
+      uses: actions/download-artifact@v4
+      with:
+        name: dist-peakrdl-fw-hdl
+        path: dist
+
+    - name: Build HTML docs
+      run: |
+        python3 -m venv /tmp/docsenv
+        /tmp/docsenv/bin/pip install -q --upgrade pip
+        /tmp/docsenv/bin/pip install -q -r docs/requirements.txt
+        /tmp/docsenv/bin/pip install -q dist/*.whl
+        /tmp/docsenv/bin/python -c "import peakrdl_fw_hdl; print('importable:', peakrdl_fw_hdl.__file__)"
+        /tmp/docsenv/bin/sphinx-build -M html ./docs build 2>&1 | tee /tmp/sphinx.log
+        touch build/html/.nojekyll
+        rm -rf build/html/.doctrees build/doctrees
+
+    - name: Fail on Sphinx warnings that would ship an empty page
+      # sphinx-build exits 0 even when autodoc fails to import the package, so
+      # the exit code alone is not a sufficient check. Narrow patterns rather
+      # than -W: conf.py sets nitpicky and pulls two intersphinx inventories
+      # over the network, and neither should be able to fail a release.
+      run: |
+        n=$(grep -cE "WARNING: (autodoc|Unable to|Problems with)" /tmp/sphinx.log || true)
+        if [ "$n" -gt 0 ]; then
+          echo "::error::$n Sphinx content warnings -- pages would ship incomplete"
+          grep -E "WARNING: (autodoc|Unable to|Problems with)" /tmp/sphinx.log | head -10
+          exit 1
+        fi
+        echo "OK: no content-loss warnings"
+        echo "generated pages: $(find build/html -name '*.html' | wc -l)"
+
+  publish-pypi:
+    # Releases only. Pushes to main produce dev-suffixed artifacts that must
+    # never reach PyPI: a version number there can be yanked but never reused.
+    #
+    # BOTH CLAUSES ARE LOAD-BEARING.
+    #
+    #   refs/tags/v*   this repo is mirrored to Forgejo and back on a five-minute
+    #                  cron, and git-sync moves the DEFAULT BRANCH. A branch-gated
+    #                  publisher is therefore satisfied by a sync cycle -- mirroring
+    #                  would be a release trigger. A tag is a deliberate act; a
+    #                  cycle never creates one.
+    #
+    #   authority      the release-authority master switch. Its counterpart in
+    #                  .forgejo/workflows/ci.yml tests for 'forgejo', so exactly
+    #                  one of the two can fire for any given tag.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.gate.outputs.authority == 'github'
+    needs: [gate, build-linux, docs]
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.10"
+
+    - name: Download distributions
+      uses: actions/download-artifact@v4
+      with:
+        name: dist-peakrdl-fw-hdl
+        path: dist
+
+    - name: Check the tag matches the package version
+      # Guards against tagging v0.2.0 while __about__.py still says 0.1.0,
+      # which would publish a release under the wrong number, unfixably.
+      # Identical check to the .forgejo side, deliberately: whichever forge
+      # holds authority, the same guarantee has to hold.
+      run: |
+        tag="${GITHUB_REF#refs/tags/v}"
+        base=$(python3 -c "import ast,re,sys; s=open('src/peakrdl_fw_hdl/__about__.py').read(); print('.'.join(str(n) for n in ast.literal_eval(re.search(r'^version_info = (.*)$', s, re.M).group(1))))")
+        echo "tag=$tag  version_info=$base"
+        if [ "$tag" != "$base" ]; then
+          echo "::error::tag v$tag does not match version_info $base in src/peakrdl_fw_hdl/__about__.py"
+          exit 1
+        fi
+        for f in dist/*; do
+          case "$(basename "$f")" in
+            peakrdl_fw_hdl-${base}-*.whl|peakrdl_fw_hdl-${base}.tar.gz) ;;
+            *) echo "::error::artifact $(basename "$f") is not version ${base}"; exit 1 ;;
+          esac
+        done
+        echo "OK: tag, source version and all artifacts agree on ${base}"
+
+    - name: Publish to PyPI
+      # Plain twine rather than pypa/gh-action-pypi-publish, matching the
+      # .forgejo side step for step. PYPI_API_TOKEN is an organization secret on
+      # featherweight-hdl, added 2026-09-09 -- before that this repo had no
+      # credential on this forge at all.
+      env:
+        TWINE_USERNAME: __token__
+        TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+      run: |
+        if [ -z "$TWINE_PASSWORD" ]; then
+          echo "::error::PYPI_API_TOKEN is not visible to this repository"
+          exit 1
+        fi
+        python3 -m pip install --upgrade twine
+        python3 -m twine check dist/*
+        # Idempotence net: with one switch and two possible publishers, a
+        # misconfiguration should cost a no-op rather than a hard failure.
+        python3 -m twine upload --non-interactive --skip-existing dist/*
+        echo "published $(ls dist/ | wc -l) artifacts"
