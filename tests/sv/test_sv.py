@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_tb  # noqa: E402
 
 # the corpus maps that get compiled and simulated -- must match tests/sv/flow.yaml
-MAPS = ["flat", "fields", "access", "widths", "hier", "arrays", "dma"]
+MAPS = ["flat", "fields", "access", "widths", "hier", "arrays", "dma", "split"]
 
 
 def _generate(rdl: str, gen_dir: str) -> None:

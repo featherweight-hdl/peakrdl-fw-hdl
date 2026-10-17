@@ -162,3 +162,25 @@ fragment:
     - hier
     - arrays
     - dma
+    - split
+
+  - name: split-src
+    uses: std.FileSet
+    with:
+      type: systemVerilogSource
+      base: gen
+      include:
+      - split_reg_pkg.sv
+      - split_tb.sv
+      incdirs:
+      - .
+
+  - name: split-img
+    uses: hdlsim.vlt.SimImage
+    needs: [fw-hdl.hdl.sv-src, split-src]
+    with:
+      top: [split_tb]
+
+  - name: split
+    uses: hdlsim.vlt.SimRun
+    needs: [split-img]

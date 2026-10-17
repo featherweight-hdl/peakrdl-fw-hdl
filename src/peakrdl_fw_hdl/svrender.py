@@ -17,6 +17,7 @@ MASK_ARGS = (
     ("sw_wmask", "sw_wmask", "sw_write", -1),
     ("hw_wmask", "hw_wmask", "hw_write", 0),
     ("rclr_mask", "rclr_mask", "rclr", 0),
+    ("pulse_mask", "pulse_mask", "pulse", 0),
 )
 
 
@@ -143,6 +144,8 @@ def ctor_args(inst: FwRegInst) -> List[str]:
         else:
             expr = "%s()" % helper_name(d, arg)
         args.append(".%s(%s)" % (arg, expr))
+    if inst.access is not None:
+        args.append(".access(%s)" % inst.access)
     return args
 
 

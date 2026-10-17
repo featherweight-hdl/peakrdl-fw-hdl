@@ -10,7 +10,7 @@ import utils
 #: exactly what `unsupported.rdl` must produce -- code -> count
 UNSUPPORTED_CODES = {
     Codes.INTR: 1,
-    Codes.SIDE_EFFECT: 3,      # swacc, swmod, singlepulse
+    Codes.SIDE_EFFECT: 2,      # swacc, swmod (singlepulse is pulse_mask)
     Codes.ALIAS: 1,
     Codes.EXTERNAL: 1,
     Codes.MEM: 1,

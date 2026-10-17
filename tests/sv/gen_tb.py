@@ -13,12 +13,17 @@ For every register site it checks
 
 and finally that ``size()`` matches the model.
 
+Split registers (a write-only and a read-only register at one offset) are
+checked through the direction that reaches them: a write-only register's
+value through its handle (``lookup_wr``), since a bus read at its offset
+reaches the read-only partner, or reads 0 when it has none.
+
 Arrays are sampled -- first and last element only -- so a 31-channel map does not
 produce a 250-register testbench. The generated source says so, in a comment, at
 the point where it happens: a silent cap reads as "covered everything".
 """
 
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from peakrdl_fw_hdl.model import FwBlockDef, FwPackage, FwRegDef, _instance_sites
 
@@ -27,11 +32,16 @@ SAMPLE_ABOVE = 2
 
 
 def register_sites(pkg: FwPackage, sample: bool = True
-                   ) -> Tuple[List[Tuple[int, str, FwRegDef]], int]:
-    """``([(offset, name, regdef)], n_skipped)`` for the top block."""
+                   ) -> Tuple[List[Tuple[int, str, FwRegDef, Optional[str]]], int]:
+    """``([(offset, name, regdef, access)], n_skipped)`` for the top block.
+
+    At a shared offset the write-only register comes first: the read-only
+    partner's checks write through the offset, which lands in the write-only
+    register after its own checks are done."""
     assert pkg.top is not None
-    out: List[Tuple[int, str, FwRegDef]] = []
+    out: List[Tuple[int, str, FwRegDef, Optional[str]]] = []
     skipped = _walk(pkg.top, 0, "", out, sample)
+    out.sort(key=lambda s: (s[0], s[3] != "FW_REG_WO"))
     return out, skipped
 
 
@@ -42,7 +52,7 @@ def _walk(blk: FwBlockDef, base: int, prefix: str,
         sites, n = _sample(r, sample)
         skipped += n
         for suffix, off in sites:
-            out.append((base + off, prefix + r.name + suffix, r.regdef))
+            out.append((base + off, prefix + r.name + suffix, r.regdef, r.access))
     for b in blk.subblocks:
         sites, n = _sample(b, sample)
         skipped += n
@@ -89,8 +99,12 @@ def generate(pkg: FwPackage, package_name: str, module_name: str) -> str:
     add("        automatic fw_reg_base #(%d) rb;" % W)
     add("")
 
-    for off, name, d in sites:
-        L.extend(_checks(off, name, d, W))
+    readable = {off for off, _n, _d, acc in sites if acc != "FW_REG_WO"}
+    for off, name, d, acc in sites:
+        if acc == "FW_REG_WO":
+            L.extend(_checks_wo(off, name, d, W, off in readable))
+        else:
+            L.extend(_checks(off, name, d, W))
 
     add("        // the block spans what the model says it spans")
     add("        if (blk.size() !== %d) begin" % pkg.top.size)
@@ -131,7 +145,7 @@ def _checks(off: int, name: str, d: FwRegDef, W: int) -> List[str]:
     #    applied the read-to-clear side effect, so the prior value is reset&~rclr.
     prior = reset & ~rclr & full
     written = ~reset & full
-    landed = (prior & ~sw) | (written & sw)
+    landed = ((prior & ~sw) | (written & sw)) & ~d.pulse_mask
     L.append("        blk.write_val('h%x, %s);" % (off, _lit(written, W)))
     L += _expect("blk.read_val('h%x)" % off, landed & full, W,
                  "%s masked write" % name)
@@ -160,6 +174,33 @@ def _checks(off: int, name: str, d: FwRegDef, W: int) -> List[str]:
         L.append("            end")
         L.append("        end")
 
+    L.append("")
+    return L
+
+
+def _checks_wo(off: int, name: str, d: FwRegDef, W: int,
+               shared: bool) -> List[str]:
+    """A write-only register: its value is seen through its handle, not a bus
+    read. A bus read at a lone write-only offset returns 0."""
+    full = (1 << W) - 1
+    reset, sw = d.reset, d.sw_wmask
+    written = ~reset & full
+    landed = ((reset & ~sw) | (written & sw)) & ~d.pulse_mask
+    L = ["        // ---- %s @ 0x%04x (write-only)" % (name, off)]
+    L.append("        if (!$cast(rb, blk.lookup_wr('h%x))) begin" % off)
+    L.append('            $display("FAIL: %s lookup_wr returned no register");'
+             % name)
+    L.append("            errors++;")
+    L.append("        end else begin")
+    L += ["    " + l for l in _expect("rb.read_val()", reset, W,
+                                       "%s reset" % name)]
+    L.append("            blk.write_val('h%x, %s);" % (off, _lit(written, W)))
+    L += ["    " + l for l in _expect("rb.read_val()", landed & full, W,
+                                       "%s masked write" % name)]
+    L.append("        end")
+    if not shared:
+        L += _expect("blk.read_val('h%x)" % off, 0, W,
+                     "%s reads 0" % name)
     L.append("")
     return L
 

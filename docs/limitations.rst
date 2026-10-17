@@ -44,16 +44,18 @@ Message codes
      - The field itself is mapped normally; the interrupt *aggregation* is not
        modeled. Build the OR tree in the consumer.
    * - ``FWH-SIDEEFFECT``
-     - ``swacc``, ``swmod``, ``singlepulse``, and a non-constant ``reset``
+     - ``swacc``, ``swmod``, and a non-constant ``reset``
      - No side effect is generated. ``swmod`` is close to an ``fw_reg_wr_if``
        observer; ``swacc`` has no equivalent. A referenced reset value becomes 0.
    * - ``FWH-WRITEONLY``
      - ``sw = w`` / ``sw = w1``
-     - Writable, and readable. fw-hdl has no write-only concept, so software
+     - Reported only for a write-only field in a register that also has a
+       readable field: such a field is writable, and readable, so software
        reads return the stored value. This is a fidelity loss rather than a
        correctness one for most uses, but a silently readable write-only
-       register can mislead a firmware-facing test -- so it is a warning, not a
-       verbose note.
+       field can mislead a firmware-facing test -- so it is a warning, not a
+       verbose note. A register with *no* readable field is modelled exactly
+       (``FW_REG_WO``, see :doc:`mapping`) and is not reported.
    * - ``FWH-WRITEONCE``
      - ``sw = rw1`` / ``sw = w1``
      - Ordinarily writable. There is no once-only latch.

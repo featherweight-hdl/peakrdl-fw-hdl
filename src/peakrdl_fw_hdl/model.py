@@ -33,6 +33,8 @@ class FwField:
     hw_write: bool = False
     rclr: bool = False
     reset: int = 0
+    #: software-written bits that never stay set (SystemRDL ``singlepulse``)
+    pulse: bool = False
     #: True for a padding member the exporter inserted (no RDL counterpart)
     is_reserved: bool = False
     #: RDL name before identifier legalization, when they differ
@@ -106,6 +108,10 @@ class FwRegDef:
         return self._accumulate("rclr")
 
     @property
+    def pulse_mask(self) -> int:
+        return self._accumulate("pulse")
+
+    @property
     def reset(self) -> int:
         v = 0
         for f in self.fields:
@@ -116,8 +122,9 @@ class FwRegDef:
         """Identity of the layout, for the reuse-hazard guard (design §4.6)."""
         parts = ["w%d" % self.width]
         for f in self.fields:
-            parts.append("%s:%d:%d:%d%d%d:%x" % (
-                f.name, f.msb, f.lsb, f.sw_write, f.hw_write, f.rclr, f.reset))
+            parts.append("%s:%d:%d:%d%d%d%d:%x" % (
+                f.name, f.msb, f.lsb, f.sw_write, f.hw_write, f.rclr, f.pulse,
+                f.reset))
         return "|".join(parts)
 
 
@@ -167,6 +174,9 @@ class FwRegInst(_ArrayInstMixin):
     #: emit the array unrolled rather than as a loop
     unrolled: bool = False
     notes: Tuple[str, ...] = ()
+    #: bus directions that decode to this register, as the fw-hdl enum literal
+    #: (``FW_REG_RO`` / ``FW_REG_WO``); None is fw_reg's default, ``FW_REG_RW``
+    access: Optional[str] = None
 
 
 @dataclass

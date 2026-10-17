@@ -24,9 +24,47 @@ The fw-hdl register contract
      - bits **hardware** may write (``update_val``); hardware wins on overlap
    * - ``rclr_mask``
      - bits cleared as a side effect of a *software* read
+   * - ``pulse_mask``
+     - software-written bits that are never stored (``singlepulse``): write
+       observers (``fw_reg_wr_if``) receive them set, every read sees 0
 
 That is the whole behavioral vocabulary. Everything SystemRDL expresses is either
-mapped onto these four words or reported (see :doc:`limitations`).
+mapped onto these five words or reported (see :doc:`limitations`). ``hwclr``
+needs no word of its own: it makes the field hardware-writable, and the design
+clears it with ``update_val``.
+
+Decode access
+-------------
+
+Each register also has a decode *access* (``fw_reg_access_e``): which bus
+directions its block routes to it. It is a named constructor argument,
+emitted only when it is not the default (``tests/unit/test_split.py``):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 40
+
+   * - Register
+     - ``.access``
+     - Effect
+   * - has readable and writable fields
+     - (``FW_REG_RW``)
+     - as before: reads and writes both decode to it
+   * - no sw-readable field
+     - ``FW_REG_WO``
+     - writes decode to it; a read at its offset reaches the read-only
+       register sharing the offset, or returns 0
+   * - no sw-writable field, and it shares its offset
+     - ``FW_REG_RO``
+     - reads decode to it; writes reach the write-only partner
+   * - no sw-writable field, alone at its offset
+     - (``FW_REG_RW``)
+     - unchanged: ``sw_wmask`` is 0, so a write changes nothing, but it still
+       reaches the register's write observers
+
+SystemRDL allows two registers at one offset only as such a pair (10.1-h): one
+with no sw-writable field and one with no sw-readable field. Examples are a
+UART's RX/TX data register and the OpenCores I2C core's TXR/RXR and CR/SR.
 
 Hierarchy
 ---------

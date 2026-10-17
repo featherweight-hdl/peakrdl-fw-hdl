@@ -18,8 +18,6 @@ package unsupported_pkg;
     // reg - unsupported::side
     typedef struct packed {
         bit [28:0] reserved_31_3; // 31:3 RESERVED
-        // UNSUPPORTED: FWH-SIDEEFFECT -- field 'pulse': 'singlepulse' side effect is not
-        //   modeled
         bit        pulse;         // 2 RW
         // UNSUPPORTED: FWH-SIDEEFFECT -- field 'mod': 'swmod' side effect is not modeled
         bit        mod;           // 1 RW
@@ -57,7 +55,9 @@ package unsupported_pkg;
             irq = new("irq", this, 'h0,
                       .sw_wmask(unsupported__irq__sw_wmask()),
                       .hw_wmask(unsupported__irq__hw_wmask()));
-            side = new("side", this, 'h4, .sw_wmask(unsupported__side__sw_wmask()));
+            side = new("side", this, 'h4,
+                       .sw_wmask(unsupported__side__sw_wmask()),
+                       .pulse_mask(unsupported__side__pulse_mask()));
             primary = new("primary", this, 'h8, .sw_wmask(unsupported__some_reg__sw_wmask()));
             shadow = new("shadow", this, 'hc, .sw_wmask(unsupported__some_reg__sw_wmask()));
             ext = new("ext", this, 'h10, .sw_wmask(unsupported__ext__sw_wmask()));
@@ -73,6 +73,10 @@ package unsupported_pkg;
 
         static function unsupported__side_t unsupported__side__sw_wmask();
             return '{ pulse:1, mod:1, acc:1, default:'0 };
+        endfunction
+
+        static function unsupported__side_t unsupported__side__pulse_mask();
+            return '{ pulse:1, default:'0 };
         endfunction
 
         static function unsupported__some_reg_t unsupported__some_reg__sw_wmask();

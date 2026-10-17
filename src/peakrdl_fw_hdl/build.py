@@ -227,6 +227,7 @@ class Builder:
 
         regdef = self._build_regdef(node)
         dims, stride = _array_geometry(node)
+        access = _reg_access(node)
         return FwRegInst(
             name=member_names.alloc(sv_ident(node.inst_name, "_i")),
             offset=node.raw_address_offset,
@@ -235,6 +236,7 @@ class Builder:
             array_stride=stride,
             unrolled=bool(dims) and _n_elements(dims) < self.unroll_below,
             notes=tuple(notes) if self.emit_comments else (),
+            access=access,
         )
 
     def _build_regdef(self, node: "RegNode") -> FwRegDef:
@@ -260,7 +262,7 @@ class Builder:
             fields = [FwField(
                 name=PRIMITIVE_FIELD_NAME, msb=W - 1, lsb=0,
                 sw_write=f.sw_write, hw_write=f.hw_write, rclr=f.rclr,
-                reset=f.reset, orig_name=f.orig_name or f.name, notes=f.notes)]
+                pulse=f.pulse, reset=f.reset, orig_name=f.orig_name or f.name, notes=f.notes)]
 
         regdef = FwRegDef(
             type_name=type_name,
@@ -349,13 +351,16 @@ class Builder:
                 f, Codes.INTR,
                 "field '%s' is an interrupt field; enable/mask/haltmask "
                 "aggregation is not modeled" % f.inst_name, prop="intr"))
-        for prop in ("swacc", "swmod", "singlepulse"):
+        for prop in ("swacc", "swmod"):
             if f.get_property(prop):
                 notes.append(self.diag.warn(
                     f, Codes.SIDE_EFFECT,
                     "field '%s': '%s' side effect is not modeled" % (
                         f.inst_name, prop), prop=prop))
-        if sw in _SW_WRITE_ONLY:
+        if sw in _SW_WRITE_ONLY and _reg_sw_readable(f.parent):
+            # A register with no readable field at all is emitted FW_REG_WO and
+            # reads as 0 (_reg_access); only a write-only field in a register
+            # software also reads is lossy.
             notes.append(self.diag.warn(
                 f, Codes.WRITE_ONLY,
                 "field '%s' is write-only (sw=%s); fw-hdl has no write-only "
@@ -375,6 +380,7 @@ class Builder:
             sw_write=sw_write,
             hw_write=hw_write,
             rclr=rclr,
+            pulse=bool(f.get_property("singlepulse")),
             reset=self._reset_of(f),
             orig_name=f.inst_name if f.inst_name != name else None,
             notes=tuple(notes) if self.emit_comments else (),
@@ -452,11 +458,35 @@ def _n_elements(dims: Tuple[int, ...]) -> int:
     return n
 
 
+def _reg_sw_readable(node: "RegNode") -> bool:
+    return any(f.is_sw_readable for f in node.fields())
+
+
+def _reg_access(node: "RegNode") -> Optional[str]:
+    """The fw-hdl decode access of a register (``fw_reg_access_e``).
+
+    A register with no sw-readable field is write-only: the block decodes no
+    read to it, so a read there returns 0 (or reaches a read-only register at
+    the same offset). A register with no sw-writable field is marked read-only
+    only when it shares its offset (SystemRDL 10.1-h, which allows exactly an
+    sw=r / sw=w pair); a lone read-only register stays FW_REG_RW, so bus writes
+    still reach it and its write hooks, as before this existed.
+    """
+    readable = _reg_sw_readable(node)
+    writable = any(f.is_sw_writable for f in node.fields())
+    if writable and not readable:
+        return "FW_REG_WO"
+    if readable and not writable and node.has_overlaps:
+        return "FW_REG_RO"
+    return None
+
+
 def _block_signature(blk: FwBlockDef) -> str:
     parts = ["w%d" % blk.width]
     for r in blk.regs:
-        parts.append("r:%s:%x:%s:%s" % (
-            r.name, r.offset, r.regdef.type_name, ",".join(map(str, r.array_dims))))
+        parts.append("r:%s:%x:%s:%s:%s" % (
+            r.name, r.offset, r.regdef.type_name, ",".join(map(str, r.array_dims)),
+            r.access or ""))
     for b in blk.subblocks:
         parts.append("b:%s:%x:%s:%s" % (
             b.name, b.offset, b.blockdef.type_name, ",".join(map(str, b.array_dims))))
